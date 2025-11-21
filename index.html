@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CloverAnime — Frontend Demo</title>
+  <meta name="description" content="Website anime frontend demo — search, season, detail, watchlist (localStorage) using Jikan API" />
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#F8FAFC; --card:#ffffff; --muted:#64748B;
+      --blue-1:#E0F2FE; --blue-2:#0EA5E9; --blue-3:#0284C7;
+      --radius:14px; --glass: rgba(255,255,255,0.6);
+      --shadow: 0 6px 20px rgba(2,6,23,0.08);
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;background:linear-gradient(180deg,var(--bg),#eef7ff);
+      color:#0f172a; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+      padding:28px;
+    }
+
+    /* Layout */
+    .app{
+      max-width:1200px;margin:0 auto;
+      display:grid;grid-template-columns:320px 1fr;gap:22px;
+    }
+    header{grid-column:1/-1; display:flex;align-items:center;gap:16px;margin-bottom:12px}
+    .logo{
+      display:flex;align-items:center;gap:12px;
+      background:linear-gradient(90deg,var(--blue-1),rgba(224,242,254,0.4));
+      padding:10px 14px;border-radius:12px;box-shadow:var(--shadow);
+    }
+    .logo .mark{width:44px;height:44px;border-radius:10px;background:linear-gradient(45deg,var(--blue-2),var(--blue-3));display:flex;align-items:center;justify-content:center;color:white;font-weight:700}
+    .logo h1{font-size:18px;margin:0}
+    .searchbar{flex:1;display:flex;gap:10px;align-items:center}
+    .searchbar input{
+      width:100%;padding:12px 14px;border-radius:12px;border:1px solid #E6EEF6;background:white;box-shadow:var(--shadow);
+      outline:none;font-size:14px;
+    }
+    .btn{background:var(--blue-2);color:white;padding:9px 12px;border-radius:10px;border:none;cursor:pointer;font-weight:600}
+    /* Left column */
+    .sidebar{
+      background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;height:calc(100vh - 120px);overflow:auto;
+    }
+    .section-title{font-weight:700;margin:8px 0;color:#0f172a}
+    .radio-row{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{padding:8px 10px;background:#F1F9FF;border-radius:10px;font-size:13px;cursor:pointer;border:1px solid transparent}
+    .chip.active{background:linear-gradient(90deg,var(--blue-1),white);border-color:var(--blue-2);box-shadow:0 6px 18px rgba(2,132,199,0.08)}
+
+    /* Right column */
+    .content{
+      padding:10px 6px;
+    }
+    .grid{
+      display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;
+    }
+    .card{
+      background:var(--card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);transition:transform .18s;
+    }
+    .card:hover{transform:translateY(-6px)}
+    .cover{width:100%;height:220px;object-fit:cover;display:block;background:#e6eef6}
+    .card-body{padding:10px}
+    .title{font-weight:700;font-size:14px;margin:0 0 6px;line-height:1.2}
+    .meta{font-size:12px;color:var(--muted);margin-bottom:6px}
+    .small-btn{padding:6px 8px;border-radius:8px;border:none;background:#f1f5f9;font-weight:600;cursor:pointer}
+
+    /* Detail modal */
+    .modal{
+      position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:28px;background:rgba(3,7,18,0.4);z-index:60;
+    }
+    .modal.open{display:flex}
+    .modal-card{width:100%;max-width:980px;background:var(--card);border-radius:16px;display:flex;gap:18px;padding:18px;box-shadow:0 30px 80px rgba(2,6,23,0.3)}
+    .modal-left{flex:0 0 260px}
+    .modal-right{flex:1;overflow:auto;max-height:75vh;padding-right:8px}
+    .meta-row{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+
+    /* Watchlist & small UI */
+    .watchlist{
+      margin-top:12px;
+    }
+    .watchlist-item{display:flex;gap:10px;align-items:center;padding:8px;border-radius:10px}
+    .watchlist-item img{width:48px;height:68px;object-fit:cover;border-radius:6px}
+
+    /* responsive */
+    @media (max-width:900px){
+      .app{grid-template-columns:1fr; padding:14px}
+      .sidebar{height:auto;order:2}
+      .content{order:1}
+      .modal-card{flex-direction:column}
+      .modal-left{width:100%;flex:0 0 auto}
+    }
+
+    /* small helpers */
+    .muted{color:var(--muted)}
+    .center{display:flex;align-items:center;justify-content:center}
+    .rating-stars{display:flex;gap:6px}
+    .star{cursor:pointer;font-weight:700}
+    .badge{background:linear-gradient(90deg,var(--blue-2),var(--blue-3));color:white;padding:6px 8px;border-radius:8px;font-weight:700;font-size:12px}
+    .loader{width:28px;height:28px;border-radius:50%;border:4px solid #E6EEF6;border-top-color:var(--blue-3);animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .note{font-size:13px;color:var(--muted)}
+    .search-suggestions{position:relative}
+    .suggest-box{position:absolute;left:0;right:0;top:44px;background:white;border-radius:10px;box-shadow:var(--shadow);z-index:20;overflow:hidden}
+    .suggest-item{padding:10px;border-bottom:1px solid #f1f5f9;display:flex;gap:10px;align-items:center;cursor:pointer}
+    .suggest-item:last-child{border-bottom:none}
+    .suggest-item img{width:44px;height:60px;object-fit:cover;border-radius:6px}
+    footer{grid-column:1/-1;margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+
+  <div class="app" id="app">
+    <header>
+      <div class="logo">
+        <div class="mark">CA</div>
+        <div>
+          <h1>CloverAnime</h1>
+          <div class="note">Frontend demo — data dari Jikan API</div>
+        </div>
+      </div>
+
+      <div class="searchbar">
+        <div style="position:relative;width:100%" class="search-suggestions">
+          <input id="searchInput" placeholder="Cari anime — contoh: naruto, one piece..." autocomplete="off" />
+          <div id="suggestBox" class="suggest-box" style="display:none"></div>
+        </div>
+        <button id="btnSearch" class="btn">Search</button>
+      </div>
+
+      <div style="display:flex;gap:8px">
+        <button id="btnSeason" class="small-btn">Season</button>
+        <button id="btnWatchlistOpen" class="small-btn">My List</button>
+      </div>
+    </header>
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div class="section-title">Filter Tipe</div>
+        <div class="radio-row" id="typeFilters">
+          <div class="chip active" data-type="">All</div>
+          <div class="chip" data-type="tv">TV</div>
+          <div class="chip" data-type="movie">Movie</div>
+          <div class="chip" data-type="ova">OVA</div>
+          <div class="chip" data-type="special">Special</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="section-title">Sort</div>
+        <div class="radio-row" id="sortFilters">
+          <div class="chip active" data-sort="popularity">Popularity</div>
+          <div class="chip" data-sort="rating">Rating</div>
+          <div class="chip" data-sort="airing">Airing</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="section-title">Season / Tahun</div>
+        <div class="radio-row" id="seasonRow">
+          <div class="chip" data-season="winter">Winter</div>
+          <div class="chip" data-season="spring">Spring</div>
+          <div class="chip" data-season="summer">Summer</div>
+          <div class="chip" data-season="fall">Fall</div>
+        </div>
+        <div style="margin-top:10px" class="note">Klik "Season" di header untuk ambil season sekarang.</div>
+      </div>
+
+      <div class="watchlist">
+        <div class="section-title">My List</div>
+        <div id="watchlistItems" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div style="margin-top:10px">
+          <button id="clearList" class="small-btn">Clear List</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Content -->
+    <main class="content">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div>
+          <h2 style="margin:0">Trending & Seasonal</h2>
+          <div class="note">Klik cover untuk lihat detail</div>
+        </div>
+        <div class="muted" id="statusText">Ready</div>
+      </div>
+
+      <div id="mainGrid" class="grid"></div>
+
+      <div style="margin-top:18px;display:flex;align-items:center;justify-content:center">
+        <button id="loadMore" class="small-btn">Load more</button>
+      </div>
+
+      <footer>
+        CloverAnime List
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal detail -->
+  <div id="modal" class="modal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-left">
+        <img id="modalCover" class="cover" alt="cover"/>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button id="btnAddList" class="small-btn">+ Add to List</button>
+          <div id="ratingWrap" class="rating-stars"></div>
+          <div id="scoreBadge" class="badge" style="display:none"></div>
+        </div>
+      </div>
+      <div class="modal-right">
+        <h2 id="modalTitle" style="margin:0"></h2>
+        <div class="meta-row">
+          <div id="modalType" class="note"></div>
+          <div id="modalEpisodes" class="note"></div>
+          <div id="modalStatus" class="note"></div>
+        </div>
+        <div id="modalSynopsis" class="note" style="margin:10px 0"></div>
+
+        <div style="margin-top:12px">
+          <h4 style="margin:6px 0">Info</h4>
+          <div id="modalInfo" class="note"></div>
+        </div>
+
+        <div style="margin-top:12px">
+          <h4 style="margin:6px 0">Comments (local)</h4>
+          <div id="commentsBox" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <input id="commentInput" placeholder="Tulis komentar..." style="flex:1;padding:8px;border-radius:8px;border:1px solid #eef5fb" />
+            <button id="btnComment" class="small-btn">Post</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;justify-content:flex-end">
+          <button id="btnCloseModal" class="small-btn">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    // CONFIG
+    const API_BASE = 'https://api.jikan.moe/v4';
+    // App state
+    let state = {
+      page: 1,
+      query: '',
+      typeFilter: '',
+      sort: 'popularity',
+      seasonYear: (new Date()).getFullYear(),
+      seasonName: null,
+      perPage: 16,
+      loading: false,
+      modalAnime: null,
+    };
+
+    // DOM refs
+    const mainGrid = document.getElementById('mainGrid');
+    const statusText = document.getElementById('statusText');
+    const loadMore = document.getElementById('loadMore');
+    const searchInput = document.getElementById('searchInput');
+    const btnSearch = document.getElementById('btnSearch');
+    const suggestBox = document.getElementById('suggestBox');
+    const btnSeason = document.getElementById('btnSeason');
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalCover = document.getElementById('modalCover');
+    const modalSynopsis = document.getElementById('modalSynopsis');
+    const modalInfo = document.getElementById('modalInfo');
+    const btnAddList = document.getElementById('btnAddList');
+    const ratingWrap = document.getElementById('ratingWrap');
+    const scoreBadge = document.getElementById('scoreBadge');
+    const commentsBox = document.getElementById('commentsBox');
+    const commentInput = document.getElementById('commentInput');
+    const btnComment = document.getElementById('btnComment');
+    const btnCloseModal = document.getElementById('btnCloseModal');
+    const watchlistItems = document.getElementById('watchlistItems');
+    const btnWatchlistOpen = document.getElementById('btnWatchlistOpen');
+    const clearList = document.getElementById('clearList');
+
+    // localStorage keys
+    const LS_WATCH = 'ca_watchlist_v1'; // {id: {score, status, episodes, title, images}}
+    const LS_COMMENTS = 'ca_comments_v1'; // {animeId: [{id, text, at}]}
+    const LS_RATINGS = 'ca_ratings_v1'; // {animeId: number}
+
+    // helpers
+    function setStatus(t){ statusText.textContent = t; }
+    function qs(sel, root=document) { return root.querySelector(sel); }
+    function qsa(sel, root=document) { return Array.from(root.querySelectorAll(sel)); }
+
+    // fetching with simple error handling + caching (memory)
+    const memCache = {};
+    async function apiFetch(path, opts){
+      const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+      if(memCache[url]) return memCache[url];
+      try{
+        setStatus('Loading...');
+        const res = await fetch(url);
+        if(!res.ok) throw new Error('Network response not ok');
+        const j = await res.json();
+        memCache[url] = j;
+        return j;
+      }catch(err){
+        console.error('API error', err);
+        setStatus('API error — coba ulang');
+        return null;
+      }finally{
+        setStatus('Ready');
+      }
+    }
+
+    // render helpers
+    function clearGrid(){ mainGrid.innerHTML=''; }
+    function renderCard(anime){
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = `
+        <img class="cover" loading="lazy" src="${anime.images?.jpg?.image_url || ''}" alt="${escapeHtml(anime.title)}"/>
+        <div class="card-body">
+          <h3 class="title">${escapeHtml(truncate(anime.title, 36))}</h3>
+          <div class="meta">${anime.type || ''} • ${anime.year || ''}</div>
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+            <button class="small-btn btn-open" data-id="${anime.mal_id}">Detail</button>
+            <div class="muted">${anime.score ? '⭐ '+anime.score : ''}</div>
+          </div>
+        </div>
+      `;
+      // click handlers
+      div.querySelector('.btn-open').addEventListener('click', () => openDetail(anime.mal_id));
+      return div;
+    }
+
+    function truncate(s, n){ return s && s.length>n ? s.slice(0,n-1)+'…' : (s||''); }
+    function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[c])); }
+
+    // Load initial season/trending
+    async function loadInitial(){
+      state.page=1; clearGrid();
+      // use seasonal endpoint for current season if available else top
+      if(state.seasonName){
+        const path = `/seasons/${state.seasonYear}/${state.seasonName}?page=${state.page}`;
+        const data = await apiFetch(path);
+        if(data && data.data){
+          data.data.forEach(a => mainGrid.appendChild(renderCard(a)));
+        } else {
+          await loadTopAnime();
+        }
+      } else {
+        await loadTopAnime();
+      }
+    }
+
+    async function loadTopAnime(){
+      // fallback: top by popularity
+      const path = `/top/anime?page=${state.page}&limit=${state.perPage}`;
+      const data = await apiFetch(path);
+      if(data && data.data){
+        data.data.forEach(a => mainGrid.appendChild(renderCard(a)));
+      }
+    }
+
+    async function loadMoreHandler(){
+      state.page++;
+      setStatus('Loading more...');
+      if(state.query){
+        await performSearch(state.query, true);
+      } else if(state.seasonName){
+        const path = `/seasons/${state.seasonYear}/${state.seasonName}?page=${state.page}`;
+        const data = await apiFetch(path);
+        if(data && data.data) data.data.forEach(a => mainGrid.appendChild(renderCard(a)));
+      } else {
+        const path = `/top/anime?page=${state.page}&limit=${state.perPage}`;
+        const data = await apiFetch(path);
+        if(data && data.data) data.data.forEach(a => mainGrid.appendChild(renderCard(a)));
+      }
+      setStatus('Ready');
+    }
+
+    // SEARCH with suggestions (debounce)
+    let searchTimer = null;
+    searchInput.addEventListener('input', (e)=>{
+      const q = e.target.value.trim();
+      if(searchTimer) clearTimeout(searchTimer);
+      if(!q){ suggestBox.style.display='none'; return; }
+      searchTimer = setTimeout(()=>autocompleteSearch(q), 400);
+    });
+
+    async function autocompleteSearch(q){
+      const url = `${API_BASE}/anime?q=${encodeURIComponent(q)}&limit=6`;
+      const data = await apiFetch(url);
+      if(data && data.data && data.data.length){
+        suggestBox.innerHTML = data.data.map(a => `
+          <div class="suggest-item" data-id="${a.mal_id}">
+            <img src="${a.images?.jpg?.image_url || ''}" alt="">
+            <div style="flex:1">
+              <div style="font-weight:700">${escapeHtml(a.title)}</div>
+              <div class="note">${a.type || ''} • ${a.year || ''}</div>
+            </div>
+          </div>
+        `).join('');
+        suggestBox.style.display = 'block';
+        qsa('.suggest-item').forEach(el=>{
+          el.addEventListener('click', ()=> {
+            const id = el.getAttribute('data-id');
+            suggestBox.style.display='none';
+            searchInput.value = '';
+            openDetail(parseInt(id));
+          });
+        });
+      } else {
+        suggestBox.style.display='none';
+      }
+    }
+
+    btnSearch.addEventListener('click', ()=> {
+      const q = searchInput.value.trim();
+      if(!q) { setStatus('Masukkan kata kunci'); return; }
+      state.query = q;
+      state.page = 1;
+      performSearch(q, false);
+      suggestBox.style.display='none';
+    });
+
+    async function performSearch(q, append=false){
+      if(!append) { clearGrid(); setStatus('Searching...'); }
+      const path = `/anime?q=${encodeURIComponent(q)}&page=${state.page}&limit=${state.perPage}`;
+      const data = await apiFetch(path);
+      if(data && data.data){
+        if(!append) mainGrid.innerHTML='';
+        data.data.forEach(a=> mainGrid.appendChild(renderCard(a)));
+      } else {
+        setStatus('No results');
+      }
+    }
+
+    // Season button -> detect current season & year
+    btnSeason.addEventListener('click', async()=>{
+      const now = new Date();
+      const month = now.getMonth()+1;
+      const year = now.getFullYear();
+      let season = 'winter';
+      if(month>=3 && month<=5) season='spring';
+      else if(month>=6 && month<=8) season='summer';
+      else if(month>=9 && month<=11) season='fall';
+      state.seasonName = season;
+      state.seasonYear = year;
+      state.page = 1;
+      clearGrid();
+      setStatus(`Fetching season ${season} ${year}...`);
+      const data = await apiFetch(`/seasons/${year}/${season}`);
+      if(data && data.data){
+        data.data.forEach(a=> mainGrid.appendChild(renderCard(a)));
+        setStatus(`Season ${capitalize(season)} ${year}`);
+      } else {
+        setStatus('Gagal ambil season');
+      }
+    });
+
+    // TYPE and SORT filters
+    document.getElementById('typeFilters').addEventListener('click', (e)=>{
+      const chip = e.target.closest('.chip'); if(!chip) return;
+      qsa('#typeFilters .chip').forEach(c=>c.classList.remove('active'));
+      chip.classList.add('active');
+      state.typeFilter = chip.dataset.type || '';
+      // re-render simple by filtering current grid client side (cheap)
+      applyFilters();
+    });
+
+    document.getElementById('sortFilters').addEventListener('click', (e)=>{
+      const chip = e.target.closest('.chip'); if(!chip) return;
+      qsa('#sortFilters .chip').forEach(c=>c.classList.remove('active'));
+      chip.classList.add('active');
+      state.sort = chip.dataset.sort || 'popularity';
+      applyFilters();
+    });
+
+    function applyFilters(){
+      // if grid has elements, perform simple client-side filter
+      const cards = Array.from(mainGrid.children);
+      cards.forEach(c => {
+        const meta = c.querySelector('.meta').textContent.toLowerCase();
+        let show = true;
+        if(state.typeFilter && !meta.includes(state.typeFilter)) show=false;
+        c.style.display = show ? '' : 'none';
+      });
+      // TODO: sort client-side by score/popularity if needed
+    }
+
+    // Open detail modal
+    async function openDetail(id){
+      setStatus('Loading detail...');
+      const data = await apiFetch(`/anime/${id}/full`);
+      const anime = data?.data || (await apiFetch(`/anime/${id}`))?.data;
+      if(!anime){ setStatus('Gagal ambil detail'); return; }
+      state.modalAnime = anime;
+      // fill modal
+      modalTitle.textContent = anime.title;
+      modalCover.src = anime.images?.jpg?.large_image_url || anime.images?.jpg?.image_url || '';
+      modalSynopsis.textContent = anime.synopsis || 'No synopsis available.';
+      modalInfo.innerHTML = `
+        Studio: ${anime.studios?.map(s=>s.name).join(', ') || '-'} <br/>
+        Genre: ${anime.genres?.map(g=>g.name).join(', ') || '-'} <br/>
+        Producer: ${anime.producers?.map(p=>p.name).join(', ') || '-'}
+      `;
+      document.getElementById('modalType').textContent = anime.type ? anime.type : '';
+      document.getElementById('modalEpisodes').textContent = anime.episodes ? anime.episodes + ' eps' : '';
+      document.getElementById('modalStatus').textContent = anime.status || '';
+      // rating stars (local)
+      renderRating(anime.mal_id);
+      // comments load
+      renderComments(anime.mal_id);
+      // show score badge if exists
+      if(anime.score) { scoreBadge.style.display='inline-block'; scoreBadge.textContent = 'MAL: ' + anime.score; }
+      else scoreBadge.style.display='none';
+
+      modal.classList.add('open');
+      setStatus('Ready');
+    }
+
+    btnCloseModal.addEventListener('click', ()=> { modal.classList.remove('open'); state.modalAnime=null; });
+
+    // Add to list (localStorage)
+    btnAddList.addEventListener('click', ()=>{
+      if(!state.modalAnime) return;
+      const ls = JSON.parse(localStorage.getItem(LS_WATCH) || '{}');
+      const id = String(state.modalAnime.mal_id);
+      ls[id] = ls[id] || {
+        id: state.modalAnime.mal_id,
+        title: state.modalAnime.title,
+        images: state.modalAnime.images?.jpg?.image_url || '',
+        status: 'Plan to Watch',
+        addedAt: Date.now()
+      };
+      localStorage.setItem(LS_WATCH, JSON.stringify(ls));
+      refreshWatchlist();
+      btnAddList.textContent = 'Added';
+      setTimeout(()=> btnAddList.textContent = '+ Add to List', 900);
+    });
+
+    // Watchlist UI
+    function refreshWatchlist(){
+      const ls = JSON.parse(localStorage.getItem(LS_WATCH) || '{}');
+      watchlistItems.innerHTML='';
+      Object.values(ls).forEach(item=>{
+        const div = document.createElement('div');
+        div.className='watchlist-item';
+        div.innerHTML = `
+          <img src="${item.images}" alt="">
+          <div style="flex:1">
+            <div style="font-weight:700">${escapeHtml(item.title)}</div>
+            <div class="note">${item.status}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button class="small-btn btn-open" data-id="${item.id}">View</button>
+            <button class="small-btn btn-remove" data-id="${item.id}">Remove</button>
+          </div>
+        `;
+        watchlistItems.appendChild(div);
+        div.querySelector('.btn-open').addEventListener('click', ()=> openDetail(item.id));
+        div.querySelector('.btn-remove').addEventListener('click', ()=>{
+          delete ls[String(item.id)];
+          localStorage.setItem(LS_WATCH, JSON.stringify(ls));
+          refreshWatchlist();
+        });
+      });
+    }
+    btnWatchlistOpen.addEventListener('click', ()=> {
+      // scroll to watchlist
+      document.querySelector('.watchlist').scrollIntoView({behavior:'smooth', block:'start'});
+    });
+
+    clearList.addEventListener('click', ()=> {
+      localStorage.removeItem(LS_WATCH);
+      refreshWatchlist();
+    });
+
+    // Comments (local)
+    btnComment.addEventListener('click', ()=>{
+      if(!state.modalAnime) return;
+      const txt = commentInput.value.trim();
+      if(!txt) return;
+      const key = String(state.modalAnime.mal_id);
+      const all = JSON.parse(localStorage.getItem(LS_COMMENTS) || '{}');
+      all[key] = all[key] || [];
+      all[key].push({ id: Date.now(), text: txt, at: new Date().toISOString() });
+      localStorage.setItem(LS_COMMENTS, JSON.stringify(all));
+      commentInput.value='';
+      renderComments(state.modalAnime.mal_id);
+    });
+
+    function renderComments(animeId){
+      const all = JSON.parse(localStorage.getItem(LS_COMMENTS) || '{}');
+      const arr = all[String(animeId)] || [];
+      commentsBox.innerHTML = arr.slice().reverse().map(c=>`
+        <div style="padding:8px;border-radius:8px;background:#fbfdff;border:1px solid #eef5fb">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">You</div>
+            <div class="note">${new Date(c.at).toLocaleString()}</div>
+          </div>
+          <div style="margin-top:6px">${escapeHtml(c.text)}</div>
+        </div>
+      `).join('');
+    }
+
+    // Ratings (local)
+    function renderRating(animeId){
+      const ratings = JSON.parse(localStorage.getItem(LS_RATINGS) || '{}');
+      const cur = ratings[String(animeId)] || 0;
+      ratingWrap.innerHTML = '';
+      for(let i=1;i<=10;i++){
+        const s = document.createElement('div');
+        s.className = 'star muted';
+        s.textContent = i;
+        s.style.padding='6px';
+        s.style.borderRadius='6px';
+        s.style.border='1px solid transparent';
+        if(i<=cur){ s.style.background='linear-gradient(90deg,var(--blue-1),white)'; s.style.borderColor='var(--blue-2)'; }
+        s.addEventListener('click', ()=>{
+          ratings[String(animeId)] = i;
+          localStorage.setItem(LS_RATINGS, JSON.stringify(ratings));
+          renderRating(animeId);
+        });
+        ratingWrap.appendChild(s);
+      }
+    }
+
+    // Comments: remove not implemented for simplicity
+
+    // util
+    function capitalize(s){ if(!s) return ''; return s[0].toUpperCase()+s.slice(1); }
+
+    // init
+    (function init(){
+      // initial load: top anime page 1
+      loadInitial();
+      refreshWatchlist();
+
+      loadMore.addEventListener('click', loadMoreHandler);
+
+      // keyboard: enter to search
+      searchInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') btnSearch.click(); });
+
+      // click outside suggestions to close
+      window.addEventListener('click', (e)=> {
+        if(!e.target.closest('.search-suggestions')) suggestBox.style.display='none';
+      });
+
+      // accessibility: ESC to close modal
+      window.addEventListener('keydown', (e)=> {
+        if(e.key === 'Escape'){ modal.classList.remove('open'); }
+      });
+
+      // quick sample: when clicking a card image, also open detail (delegation)
+      mainGrid.addEventListener('click', (e)=>{
+        const btn = e.target.closest('.btn-open');
+        if(btn) return; // handled
+      });
+
+      // small UX: clicking .cover inside a card opens detail
+      mainGrid.addEventListener('click', (e)=>{
+        const img = e.target.closest('.cover');
+        if(!img) return;
+        const card = img.closest('.card');
+        const openBtn = card.querySelector('.btn-open');
+        if(openBtn) openBtn.click();
+      });
+
+    })();
+
+    // load page with query param ?q=…
+    (function loadFromQuery(){
+      const params = new URLSearchParams(location.search);
+      const q = params.get('q');
+      if(q){ searchInput.value = q; state.query=q; performSearch(q); }
+    })();
+
+  })();
+  </script>
+</body>
+</html>
